@@ -64,3 +64,24 @@ await ensurePineconeIndex({
 ## License
 
 Apache License 2.0. See [LICENSE](./LICENSE).
+
+
+## Pinecone Inference
+
+`createPineconeInferenceEmbeddings({ client, model, maxBatchSize?, onResponse? })`
+accepts a Pinecone SDK inference client. `embed({ texts, inputType, truncate? })`
+returns vectors and actual token usage; `inputType` must be `query` or `passage`.
+Truncation defaults to `NONE`; select a provider truncation policy explicitly when
+appropriate. The adapter never slices text, retries a request, or silently splits
+a funded batch into additional calls.
+
+The optional `onResponse` hook runs before vector/usage validation so the host can
+retain the complete provider result and account for a malformed response. The
+`request` method returns that complete result for hosts which must durably
+checkpoint and settle before interpreting it. Exported
+`pineconeEmbeddingUsageTokens` and `pineconeEmbeddingVectors` perform the same
+strict normalization. Missing usage stays unknown; it is never coerced to zero or
+an estimated debit. Keep payer authorization, reservation limits, provider error
+reconciliation and application pricing in the host.
+
+Validation and retention failures throw `PineconeEmbeddingResponseError`, which retains the complete provider response and a stable error code. A failed retention callback also preserves its original cause; no retry runs automatically.

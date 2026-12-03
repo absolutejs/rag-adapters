@@ -804,3 +804,4 @@ export type {
 	RecordMetadata,
 	ScoredPineconeRecord
 } from '@pinecone-database/pinecone';
+export { PineconeEmbeddingResponseError, createPineconeInferenceEmbeddings, pineconeEmbeddingUsageTokens, pineconeEmbeddingVectors, type PineconeEmbeddingInput, type PineconeInferenceClient } from './inference';

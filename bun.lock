@@ -11,7 +11,7 @@
     },
     "pinecone": {
       "name": "@absolutejs/rag-pinecone",
-      "version": "0.0.13",
+      "version": "0.1.0",
       "dependencies": {
         "@absolutejs/manifest": "^0.7.2",
         "@sinclair/typebox": "^0.34.0",

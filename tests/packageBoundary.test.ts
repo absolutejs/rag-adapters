@@ -22,10 +22,10 @@ describe("RAG adapter package boundaries", () => {
 
       expect(packageJson.dependencies?.["@absolutejs/rag"]).toBeUndefined();
       expect(packageJson.peerDependencies?.["@absolutejs/rag"]).toBe(
-        ">=0.1.0 <0.2.0",
+        ">=0.1.0 <1",
       );
-      expect(packageJson.devDependencies?.["@absolutejs/rag"]).toBe("0.1.1");
-      expect(packageJson.dependencies?.["@absolutejs/manifest"]).toBe("^0.7.2");
+      expect(Bun.semver.satisfies(packageJson.devDependencies?.["@absolutejs/rag"] ?? "", packageJson.peerDependencies?.["@absolutejs/rag"] ?? "")).toBe(true);
+      expect(packageJson.dependencies?.["@absolutejs/manifest"]).toBe(adapter === "pinecone" ? "^0.7.2" : "^0.9.0");
     });
   }
 });
