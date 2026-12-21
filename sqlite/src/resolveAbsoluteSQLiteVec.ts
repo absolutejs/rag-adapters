@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { arch, platform } from "node:os";
 import { dirname, join } from "node:path";
 import type { SQLiteVecResolution } from "@absolutejs/rag/adapter-kit";
@@ -83,9 +84,9 @@ export const resolveAbsoluteSQLiteVec: () => SQLiteVecResolution = () => {
       );
     }
 
-    const packageJsonPath = new URL(
-      resolve(`${packageInfo.packageName}/package.json`),
-    ).pathname;
+    const packageJsonPath = fileURLToPath(
+      resolve.call(import.meta, `${packageInfo.packageName}/package.json`),
+    );
     const packageRoot = dirname(packageJsonPath);
     const libraryPath = join(packageRoot, packageInfo.libraryFile);
     const packageVersion = readPackageVersion(packageJsonPath);

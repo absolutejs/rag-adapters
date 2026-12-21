@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/rag-sqlite",
-  "version": "0.0.14",
+  "version": "0.0.15",
   "description": "SQLite vector-store adapter for @absolutejs/rag with optional native vec0 acceleration",
   "repository": {
     "type": "git",

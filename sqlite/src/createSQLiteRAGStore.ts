@@ -689,20 +689,22 @@ const refreshSQLiteRuntimeDiagnostics = (
   }
 };
 
-const buildNativeQuerySql = (tableName: string, whereClause?: string) => `
-	SELECT
-		chunk_id,
-		embedding,
-		chunk_text,
-		title,
-		source,
-		metadata,
-		distance
-	FROM ${tableName}
-	WHERE embedding MATCH vec_f32(?)
-		AND k = ?
-		${whereClause ? `AND (${whereClause})` : ""}
-	ORDER BY distance
+// Apply metadata filters before KNN. vec0 TEXT metadata cannot represent
+// SQL NULL, and its embedding column returns binary rather than JSON.
+const buildNativeQuerySql = (native: string, base: string, whereClause?: string) => `
+  SELECT c.chunk_id, c.embedding, c.text AS chunk_text, c.title, c.source,
+         c.metadata, nearest.distance
+  FROM (
+    SELECT chunk_id, distance FROM ${native}
+    WHERE embedding MATCH vec_f32(?) AND k = ?
+    ${whereClause ? `AND rowid IN (
+      SELECT rowid FROM ${native} WHERE chunk_id IN (
+        SELECT chunk_id FROM ${base} WHERE ${whereClause}
+      )
+    )` : ""}
+    ORDER BY distance
+  ) AS nearest JOIN ${base} AS c ON c.chunk_id = nearest.chunk_id
+  ORDER BY nearest.distance
 `;
 
 const getFilteredSQLiteCandidateCount = (
@@ -766,6 +768,7 @@ const createJsonStatements = (db: Database, tableName: string) => {
     clear: db.prepare(clearSql),
     delete: db.prepare(deleteSql),
     init,
+    exists: db.prepare(`SELECT 1 FROM ${tableName} WHERE chunk_id = ?`),
     insert: db.prepare(insertSql),
     query: db.prepare(querySql),
   };
@@ -892,26 +895,10 @@ const createNativeVec0Statements = (db: Database, tableName: string) => {
 		) VALUES (?, vec_f32(?), ?, ?, ?, ?)
 	`;
   const deleteSql = `DELETE FROM ${tableName} WHERE chunk_id = ?`;
-  const querySql = `
-		SELECT
-			chunk_id,
-			embedding,
-			chunk_text,
-			title,
-			source,
-			metadata,
-			distance
-		FROM ${tableName}
-		WHERE embedding MATCH vec_f32(?)
-			AND k = ?
-		ORDER BY distance
-	`;
-
   return {
     clear: db.prepare(`DELETE FROM ${tableName}`),
     delete: db.prepare(deleteSql),
     insert: db.prepare(upsertSql),
-    query: db.prepare(querySql),
   };
 };
 
@@ -1320,6 +1307,35 @@ const analyzeSQLiteBackend = (input: {
   }
 };
 
+// Older native stores wrote only to vec0. Import once so that a subsequent
+// deletion in JSON fallback mode can never resurrect a stale vector.
+const synchronizeNativeIndex = (db: Database, base: string, native: string) => {
+  const marker = native + "_rag_mirror";
+  db.transaction(() => {
+    db.exec(`CREATE TABLE IF NOT EXISTS ${marker} (base_name TEXT PRIMARY KEY)`);
+    const binding = db.query(`SELECT base_name FROM ${marker}`).get() as {base_name:string}|null;
+    if (binding && binding.base_name.toLowerCase() !== base.toLowerCase()) {
+      throw new Error("Native index already belongs to another SQLite table");
+    }
+    if (!binding) {
+      db.exec(`INSERT INTO ${base} (chunk_id,text,title,source,metadata,embedding)
+        SELECT chunk_id,chunk_text,title,source,metadata,vec_to_json(embedding)
+        FROM ${native} WHERE chunk_id NOT IN (SELECT chunk_id FROM ${base})`);
+      db.prepare(`INSERT INTO ${marker} VALUES (?)`).run(base);
+    }
+    // JSON-only writers may have run while the extension was unavailable.
+    const stale = db.query(`SELECT 1 FROM ${native} v LEFT JOIN ${base} c
+      ON v.chunk_id = c.chunk_id
+      WHERE c.chunk_id IS NULL OR v.embedding != vec_f32(c.embedding) LIMIT 1`).get();
+    const missing = db.query(`SELECT chunk_id FROM ${base} EXCEPT SELECT chunk_id FROM ${native} LIMIT 1`).get();
+    if (stale || missing) {
+      db.exec(`DELETE FROM ${native}`);
+      db.exec(`INSERT INTO ${native} (chunk_id,embedding,chunk_text,title,source,metadata)
+        SELECT chunk_id,vec_f32(embedding),text,coalesce(title,''),coalesce(source,''),coalesce(metadata,'null') FROM ${base}`);
+    }
+  }).immediate();
+};
+
 const initializeNativeBackend = (input: {
   db: Database;
   dimensions: number;
@@ -1383,7 +1399,7 @@ const initializeNativeBackendSafely = (input: {
   }
 };
 
-const fallbackToJsonUpsert = (
+const upsertJsonChunks = (
   chunks: InternalChunk[],
   jsonStatements: ReturnType<typeof createJsonStatements>,
 ) => {
@@ -1400,6 +1416,7 @@ const fallbackToJsonUpsert = (
 };
 
 const upsertNativeChunks = (
+  jsonStatements: ReturnType<typeof createJsonStatements>,
   chunks: InternalChunk[],
   nativeStatements: ReturnType<typeof createNativeVec0Statements> | undefined,
 ) => {
@@ -1407,15 +1424,18 @@ const upsertNativeChunks = (
     throw new Error("Native vector statements unavailable");
   }
 
+  const seen = new Set<string>();
   for (const chunk of chunks) {
-    nativeStatements.delete.run(chunk.chunkId);
+    if (seen.has(chunk.chunkId) || jsonStatements.exists.get(chunk.chunkId))
+      nativeStatements.delete.run(chunk.chunkId);
+    seen.add(chunk.chunkId);
     nativeStatements.insert.run(
       chunk.chunkId,
       toVectorText(chunk.vector),
       chunk.text,
-      chunk.title ?? null,
-      chunk.source ?? null,
-      toJSONString(chunk.metadata),
+      chunk.title ?? "",
+      chunk.source ?? "",
+      toJSONString(chunk.metadata) ?? "null",
     );
   }
 };
@@ -1482,6 +1502,7 @@ export const createSQLiteRAGStore = (
       nativeTableName,
     });
     useNative = nativeStatements !== undefined;
+    if (useNative) synchronizeNativeIndex(db, tableName, nativeTableName);
   }
   refreshSQLiteRuntimeDiagnostics(
     db,
@@ -1601,13 +1622,12 @@ export const createSQLiteRAGStore = (
       return [];
     }
 
+    const statement = db.query(
+      buildNativeQuerySql(nativeTableName, tableName, filterPlan?.clause),
+    );
     const runNativeQuery = (candidateK: number) =>
       toNativeStoredRows(
-        filterPlan
-          ? db
-              .prepare(buildNativeQuerySql(nativeTableName, filterPlan.clause))
-              .all(queryVectorText, candidateK, ...filterPlan.params)
-          : nativeStatements.query.all(queryVectorText, candidateK),
+        statement.all(queryVectorText, candidateK, ...(filterPlan?.params ?? [])),
       );
 
     let currentSearchK = searchK;
@@ -1773,14 +1793,17 @@ export const createSQLiteRAGStore = (
         : [];
 
     if (!useNative) {
-      fallbackToJsonUpsert(chunks, jsonStatements);
+      upsertJsonChunks(chunks, jsonStatements);
       refreshSQLiteRuntimeDiagnostics(db, nativeDiagnostics, tableName);
 
       return;
     }
 
     try {
-      upsertNativeChunks(chunks, nativeStatements);
+      db.transaction(() => {
+        upsertNativeChunks(jsonStatements, chunks, nativeStatements);
+        upsertJsonChunks(chunks, jsonStatements);
+      })();
     } catch (error) {
       markNativeUpsertFailure(nativeDiagnostics, error);
       if (nativeConfig?.requireAvailable) {
@@ -1791,7 +1814,7 @@ export const createSQLiteRAGStore = (
       }
 
       useNative = false;
-      fallbackToJsonUpsert(chunks, jsonStatements);
+      upsertJsonChunks(chunks, jsonStatements);
     }
     refreshSQLiteRuntimeDiagnostics(
       db,
@@ -1843,18 +1866,12 @@ export const createSQLiteRAGStore = (
       return 0;
     }
 
-    for (const chunkId of toDelete) {
-      jsonStatements.delete.run(chunkId);
-    }
-
-    if (!useNative || !nativeStatements) {
-      refreshSQLiteRuntimeDiagnostics(db, nativeDiagnostics, tableName);
-      return toDelete.length;
-    }
-
-    for (const chunkId of toDelete) {
-      nativeStatements.delete.run(chunkId);
-    }
+    db.transaction(() => {
+      for (const chunkId of toDelete) {
+        jsonStatements.delete.run(chunkId);
+        if (useNative) nativeStatements?.delete.run(chunkId);
+      }
+    })();
 
     refreshSQLiteRuntimeDiagnostics(
       db,
@@ -1866,17 +1883,10 @@ export const createSQLiteRAGStore = (
   };
 
   const clear = () => {
-    jsonStatements.clear.run();
-    if (!useNative || !nativeStatements) {
-      refreshSQLiteRuntimeDiagnostics(db, nativeDiagnostics, tableName);
-      return;
-    }
-
-    try {
-      nativeStatements.clear.run();
-    } catch {
+    db.transaction(() => {
       jsonStatements.clear.run();
-    }
+      if (useNative) nativeStatements?.clear.run();
+    })();
     refreshSQLiteRuntimeDiagnostics(
       db,
       nativeDiagnostics,

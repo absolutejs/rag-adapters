@@ -34,3 +34,20 @@ console.log(rag.getNativeSupport().actionableMessage);
 ## License
 
 Apache License 2.0. See [LICENSE](./LICENSE).
+
+## Native storage in 0.0.15
+
+Back up existing databases and stop older writers before upgrading. Open each
+native store with its original table names and dimensions and verify counts
+before admitting traffic. On first native open the adapter imports existing
+vec0-only chunks into the regular SQLite table. If the same ID exists in both,
+the regular row wins. Review conflicting or previously deleted IDs before
+migration. Allow disk space for both copies. Reopening checks the index against
+the regular table and rebuilds it if offline writes changed vector membership
+or embeddings. Budget startup time proportional to the corpus. Do not mix live
+writers in different modes or reuse the same index for different tables.
+
+The adapter loads the optional platform package automatically. Set
+`native.extensionPath` for an explicit binary. Use `native.requireAvailable`
+to reject native failures. Nullable metadata, lexical search, counts and
+filtered vector retrieval now use the regular table as their source of truth.
