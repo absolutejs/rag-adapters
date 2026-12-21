@@ -1,0 +1,38 @@
+{
+  "algorithm": "Ed25519",
+  "trust": "Temporary local signing key. No CI trust granted.",
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAMoLVIVquOonWkJyGky0uQHc3bANCVLJUcCLcv/2+hVQ=\n-----END PUBLIC KEY-----\n",
+  "signed": {
+    "commit": "de25b80b4d42491e7bbf2a0424fcabf13aaef3b1",
+    "tree": "70a145d6e102ffb0b2f11966b812f43d290a65bc",
+    "repository": "https://github.com/absolutejs/rag-adapters.git",
+    "platform": "linux",
+    "architecture": "x64",
+    "bun": "1.4.2",
+    "scope": "Local package checks and signed tarball. CI builds independently.",
+    "environment": {
+      "NODE_OPTIONS": "--max-old-space-size=2280",
+      "TELEMETRY_OFF": "1"
+    },
+    "artifact": "rag-adapters.tgz",
+    "artifactSha256": "cac2e114ad57031f0014d57ad503407e52775634e7ad1cc00b829aa49927fa80",
+    "logSha256": "d053eee6eb03d44d80ad0672e8e9c9c2c5336452aaa418bff88e08bd3d127795",
+    "proof": {
+      "bun": "1.4.2",
+      "command": [
+        "bash",
+        "-c",
+        "set -eo pipefail\nbun install --frozen-lockfile\nfor dir in pinecone postgres sqlite;do (cd \"$dir\";bun run build);done\nbun run typecheck\nbun test --max-concurrency=1\ncd sqlite\nnode_modules/.bin/absolute-changelog check\nbun pm pack --ignore-scripts --quiet --filename \"$W/rag-adapters.tgz\"\nsha256sum \"$W/rag-adapters.tgz\""
+      ],
+      "contractVersion": 1,
+      "createdAt": "2026-12-21T08:38:44.176Z",
+      "sourceTree": "70a145d6e102ffb0b2f11966b812f43d290a65bc",
+      "attestation": {
+        "algorithm": "ed25519",
+        "keyId": "57b60b06aa0ed54ef55e3a739c7d22154f3d7335ceb9c96ea2becb77baa0797d",
+        "signature": "NFXglQzzxpwJRYpj27cWtT3w7Q6z14/+t1hRvaDvHpSTQ8RakvJogWxReCB27+IXX+R06sTnB8rrr3eCRXawAQ=="
+      }
+    }
+  },
+  "signatureOfCompactJson": "TKqUi9x2ZU4cfT2Npi7r+dZ32Gw786x4HFcyrZB56eJkgdoG87iJb2UqxrPeCYOAbkRFNQsyiPP8ik1ldcSmAg=="
+}
