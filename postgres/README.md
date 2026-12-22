@@ -68,6 +68,14 @@ RAG_LEXICAL_TEST_URL=postgres://... bun test postgres/tests
 Run these from the repository root against an isolated test database. Fixture
 schemas are removed after execution. CI runs real PostgreSQL integration tests.
 
+## Health
+
+If creating the schema fails (the database was briefly unreachable on the
+first call), the store tries again on the next call instead of failing every
+call until the process restarts. `@absolutejs/rag/health` reads the store's
+SQLSTATEs: a missing table or pgvector extension is missing (fails at once),
+and read-only, out of space and out of connections each say so.
+
 ## License
 
 Apache-2.0.

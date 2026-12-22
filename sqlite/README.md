@@ -31,6 +31,16 @@ app.use(ragPlugin({ path: '/rag', collection: rag.collection }));
 console.log(rag.getNativeSupport().actionableMessage);
 ```
 
+## Health
+
+- A database this package opens waits up to `busyTimeoutMs` (default 5000) for
+  another writer's lock. Without that it fails at once with SQLITE_BUSY. A `db`
+  you pass in keeps its own settings.
+- With `native: { mode: "vec0" }`, falling back to scanning every row is
+  recorded in `rag_store` under `sqlite:<table>_vec0:native`. That covers
+  sqlite-vec failing to load, a failed native query, and a failed native
+  upsert. Before, the store stayed silent while it got slower.
+
 ## License
 
 Apache License 2.0. See [LICENSE](./LICENSE).

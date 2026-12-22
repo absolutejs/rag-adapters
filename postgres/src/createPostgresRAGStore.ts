@@ -1171,6 +1171,9 @@ export const createPostgresRAGStore = (
         nativeDiagnostics.lastMigrationError =
           error instanceof Error ? error.message : String(error);
         nativeDiagnostics.fallbackReason = nativeDiagnostics.lastInitError;
+        // Not kept: one outage during the first call must not fail every
+        // later call until the process restarts.
+        initialized = undefined;
         throw error;
       });
     return initialized;

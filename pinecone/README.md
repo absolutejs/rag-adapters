@@ -61,6 +61,23 @@ await ensurePineconeIndex({
 });
 ```
 
+## Health and limits
+
+- Requests from the client this package builds time out after
+  `requestTimeoutMs` (default 30 seconds). An injected `client` keeps its own
+  settings.
+- Pinecone's errors are labelled for `@absolutejs/rag/health`:
+  - `PineconeAuthorizationError` reads as refused credentials;
+  - an unavailable or failing service reads as unreachable;
+  - a missing index reads as missing, so `rag_store` fails at once instead of
+    reporting an unknown model.
+- Only a missing namespace (nothing was ever written there) counts as an empty
+  delete.
+- `delete({ chunkIds })` returns how many of those records existed, counted
+  before the delete, because Pinecone doesn't report it.
+- Pinecone has no filtered count, so `count({ filter })` and
+  `delete({ filter })` report at most 10,000.
+
 ## License
 
 Apache License 2.0. See [LICENSE](./LICENSE).

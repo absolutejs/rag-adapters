@@ -5,6 +5,20 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "busyTimeoutMs (default 5000) for databases the store opens, so a second writer waits instead of failing with SQLITE_BUSY; falling back from sqlite-vec to a full scan (load, query or upsert failure) is recorded in rag_store instead of silent. Requires @absolutejs/rag 0.37",
+					"symbols": [
+						"createSQLiteRAGStore",
+						"SQLiteRAGStoreOptions"
+					]
+				}
+			],
+			"date": "2026-12-22",
+			"version": "0.1.0"
+		},
+		{
+			"changes": [
+				{
 					"detail": "Import native-only chunks once, reconcile the index on reopen, and transact native writes with the regular SQLite table. Back up existing databases and review conflicting IDs before first use.",
 					"kind": "fixed",
 					"summary": "Load the installed vec0 binary and keep native queries, optional fields and SQLite rows consistent",
