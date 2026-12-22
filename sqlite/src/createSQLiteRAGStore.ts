@@ -25,6 +25,11 @@ import {
 	resolveAdaptiveNativeCandidateLimit,
 	summarizeSQLiteCandidateCoverage
 } from "@absolutejs/rag/adapter-kit";
+import {
+	ragFailure,
+	recordRAGFailure,
+	recordRAGSuccess
+} from "@absolutejs/rag/health";
 import type {
 	NativeSQLiteRAGStoreOptions,
 	SQLiteRAGStoreOptions
@@ -33,6 +38,7 @@ import { resolveAbsoluteSQLiteVec } from "./resolveAbsoluteSQLiteVec";
 
 const DEFAULT_DIMENSIONS = RAG_VECTOR_DIMENSIONS_DEFAULT;
 const DEFAULT_TABLE_NAME = "rag_chunks";
+const DEFAULT_BUSY_TIMEOUT_MS = 5_000;
 const DEFAULT_NATIVE_TABLE_SUFFIX = "_vec0";
 const DEFAULT_QUERY_MULTIPLIER = 4;
 const MAX_QUERY_MULTIPLIER = 16;
@@ -1460,7 +1466,20 @@ export const createSQLiteRAGStore = (
     );
   }
 
+  const busyTimeoutMs = options.busyTimeoutMs ?? DEFAULT_BUSY_TIMEOUT_MS;
+  if (!Number.isSafeInteger(busyTimeoutMs) || busyTimeoutMs < 0) {
+    throw new Error(
+      `Invalid busyTimeoutMs "${busyTimeoutMs}". It must be a non-negative integer.`,
+    );
+  }
+  const ownsDatabase = options.db === undefined;
   const db = options.db ?? new Database(options.path ?? ":memory:");
+  // Without it, a second writer fails at once with SQLITE_BUSY instead of
+  // waiting its turn.
+  if (ownsDatabase) db.exec(`PRAGMA busy_timeout = ${busyTimeoutMs}`);
+  /* The native index failing falls back to a full JSON scan: still answers,
+   * slower, so it is recorded instead of staying silent. */
+  const nativeKey = `sqlite:${nativeTableName}:native`;
   const nativeDistanceMetric: NativeDistanceMetric =
     nativeConfig?.distanceMetric === "l2" ? "l2" : "cosine";
   const nativeQueryMultiplier = normalizeQueryMultiplier(
@@ -1503,6 +1522,15 @@ export const createSQLiteRAGStore = (
     });
     useNative = nativeStatements !== undefined;
     if (useNative) synchronizeNativeIndex(db, tableName, nativeTableName);
+    else
+      recordRAGFailure(
+        "store",
+        nativeKey,
+        ragFailure(
+          "schema",
+          `sqlite-vec could not be loaded for "${nativeTableName}"; searches scan every row`,
+        ),
+      );
   }
   refreshSQLiteRuntimeDiagnostics(
     db,
@@ -1731,9 +1759,12 @@ export const createSQLiteRAGStore = (
     }
 
     try {
-      return await queryNative(input);
+      const results = await queryNative(input);
+      recordRAGSuccess("store", nativeKey);
+      return results;
     } catch (error) {
       markNativeQueryFailure(nativeDiagnostics, error);
+      recordRAGFailure("store", nativeKey, error);
       if (nativeConfig?.requireAvailable) {
         throw new Error(
           `Native vector query failed for table "${nativeTableName}". ${getErrorMessage(error)}`,
@@ -1806,6 +1837,7 @@ export const createSQLiteRAGStore = (
       })();
     } catch (error) {
       markNativeUpsertFailure(nativeDiagnostics, error);
+      recordRAGFailure("store", nativeKey, error);
       if (nativeConfig?.requireAvailable) {
         throw new Error(
           `Native vector upsert failed for table "${nativeTableName}". ${getErrorMessage(error)}`,

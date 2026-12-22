@@ -20,6 +20,7 @@ import {
 	createRAGVector,
 	normalizeVector
 } from '@absolutejs/rag/adapter-kit';
+import { ragFailure, type RAGFailureKind } from '@absolutejs/rag/health';
 
 export const ABSOLUTE_PINECONE_RAG_PACKAGE_NAME = '@absolutejs/rag-pinecone';
 
@@ -47,6 +48,11 @@ export type PineconeRAGOptions = {
 	client?: PineconeIndexClient;
 	vector: PineconeRAGVectorConfig;
 	embedding?: RAGVectorStore['embed'];
+	/**
+	 * How long one request to Pinecone may take, for the client this package
+	 * builds (not an injected `client`). Default 30 seconds.
+	 */
+	requestTimeoutMs?: number;
 };
 
 export type PineconeRAG = {
@@ -224,10 +230,14 @@ const resolveIndexClientFactory = (
 		);
 	}
 
+	const fetchApi = timedFetch(
+		options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
+	);
+
 	return async () => {
 		if (cached) return cached;
 		const { Pinecone } = await loadPineconeSDK();
-		const pc = new Pinecone({ apiKey });
+		const pc = new Pinecone({ apiKey, fetchApi });
 		const baseIndex = options.indexHost
 			? pc.index(indexName, options.indexHost)
 			: pc.index(indexName);
@@ -528,6 +538,7 @@ export const createPineconeStore = (
 	): Promise<number> => {
 		const client = await getClient();
 		if (Array.isArray(input.chunkIds) && input.chunkIds.length > 0) {
+			const existing = await count({ chunkIds: input.chunkIds });
 			for (const batch of chunkArray(
 				input.chunkIds,
 				PINECONE_FETCH_BATCH_SIZE
@@ -535,11 +546,12 @@ export const createPineconeStore = (
 				try {
 					await client.deleteMany({ ids: batch });
 				} catch (error) {
-					if (!isPineconeNotFound(error)) throw error;
+					if (!isMissingNamespace(error)) throw error;
 				}
 			}
 
-			return input.chunkIds.length;
+			// Pinecone doesn't say how many it deleted, so they were counted first.
+			return existing;
 		}
 		if (
 			isObjectRecord(input.filter) &&
@@ -551,7 +563,7 @@ export const createPineconeStore = (
 			try {
 				await client.deleteMany({ filter });
 			} catch (error) {
-				if (!isPineconeNotFound(error)) throw error;
+				if (!isMissingNamespace(error)) throw error;
 			}
 
 			return counted;
@@ -565,17 +577,17 @@ export const createPineconeStore = (
 		try {
 			await client.deleteAll();
 		} catch (error) {
-			if (!isPineconeNotFound(error)) throw error;
+			if (!isMissingNamespace(error)) throw error;
 		}
 	};
 
 	return {
 		embed,
-		query,
-		upsert,
-		count,
-		delete: remove,
-		clear,
+		query: (input) => labelling(() => query(input)),
+		upsert: (input) => labelling(() => upsert(input)),
+		count: (input) => labelling(() => count(input)),
+		delete: (input) => labelling(() => remove(input)),
+		clear: () => labelling(clear),
 		getCapabilities: () => ({
 			backend: 'custom',
 			persistence: 'external',
@@ -599,6 +611,70 @@ const readNumberProperty = (
 	const value = source[key];
 
 	return typeof value === 'number' ? value : undefined;
+};
+
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+
+type TimedFetch = (
+	input: RequestInfo | URL,
+	init?: RequestInit
+) => Promise<Response>;
+
+/* A request that never answers would hold a search, or an ingest, forever. */
+const timedFetch = (timeoutMs: number): TimedFetch => {
+	if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1)
+		throw new TypeError(`${PKG}: invalid requestTimeoutMs`);
+
+	return (input, init) => {
+		const timeout = AbortSignal.timeout(timeoutMs);
+		const signal = init?.signal
+			? AbortSignal.any([init.signal, timeout])
+			: timeout;
+
+		return fetch(input, { ...init, signal });
+	};
+};
+
+/* An empty namespace answers 404 to a delete: nothing was there, which is
+ * fine. A missing index answers 404 too, and that is not. */
+const isMissingNamespace = (error: unknown) =>
+	isPineconeNotFound(error) &&
+	isObjectRecord(error) &&
+	typeof error.message === 'string' &&
+	/namespace/iu.test(error.message);
+
+const PINECONE_KINDS: Record<string, RAGFailureKind> = {
+	PineconeAuthorizationError: 'credentials',
+	PineconeConnectionError: 'unreachable',
+	PineconeInternalServerError: 'unreachable',
+	PineconeMaxRetriesExceededError: 'unreachable',
+	PineconeUnavailableError: 'unreachable'
+};
+
+/** Pinecone's own error classes, said in rag's kinds: a missing index is
+ *  missing, not "the configured model doesn't exist". */
+const labelled = (error: unknown): unknown => {
+	const name =
+		isObjectRecord(error) && typeof error.name === 'string' ? error.name : '';
+	const kind =
+		PINECONE_KINDS[name] ??
+		(isPineconeNotFound(error) && !isMissingNamespace(error)
+			? 'schema'
+			: undefined);
+	if (kind === undefined) return error;
+
+	return ragFailure(kind, `${PKG}: ${name || 'request'} failed`, {
+		cause: error,
+		name
+	});
+};
+
+const labelling = async <Value>(run: () => Promise<Value>) => {
+	try {
+		return await run();
+	} catch (error) {
+		throw labelled(error);
+	}
 };
 
 const isPineconeNotFound = (error: unknown): boolean => {
@@ -639,7 +715,10 @@ const resolveProvisioningClient = async (
 	}
 	const { Pinecone } = await loadPineconeSDK();
 
-	return new Pinecone({ apiKey });
+	return new Pinecone({
+		apiKey,
+		fetchApi: timedFetch(DEFAULT_REQUEST_TIMEOUT_MS)
+	});
 };
 
 const waitForIndexReady = async (

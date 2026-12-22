@@ -22,7 +22,7 @@ describe("RAG adapter package boundaries", () => {
 
       expect(packageJson.dependencies?.["@absolutejs/rag"]).toBeUndefined();
       expect(packageJson.peerDependencies?.["@absolutejs/rag"]).toBe(
-        ">=0.1.0 <1",
+        ">=0.37.0 <1",
       );
       expect(Bun.semver.satisfies(packageJson.devDependencies?.["@absolutejs/rag"] ?? "", packageJson.peerDependencies?.["@absolutejs/rag"] ?? "")).toBe(true);
       expect(packageJson.dependencies?.["@absolutejs/manifest"]).toBe("^0.10.0");

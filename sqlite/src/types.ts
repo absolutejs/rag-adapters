@@ -18,6 +18,12 @@ export type NativeSQLiteRAGStoreOptions = {
 export type SQLiteRAGStoreOptions = {
 	db?: Database;
 	path?: string;
+	/**
+	 * How long a write waits for another connection's lock before failing
+	 * with SQLITE_BUSY, for a database this package opens (not a given `db`).
+	 * Default 5000 ms.
+	 */
+	busyTimeoutMs?: number;
 	dimensions?: number;
 	mockEmbedding?: (text: string) => Promise<number[]>;
 	tableName?: string;

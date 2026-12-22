@@ -6,6 +6,19 @@
 			"changes": [
 				{
 					"kind": "fixed",
+					"summary": "A schema setup that failed once was kept, so every later call failed until the process restarted; it is tried again. Requires @absolutejs/rag 0.37, whose health checks read the store's SQLSTATEs",
+					"symbols": [
+						"createPostgresRAGStore"
+					]
+				}
+			],
+			"date": "2026-12-22",
+			"version": "0.2.0"
+		},
+		{
+			"changes": [
+				{
+					"kind": "fixed",
 					"summary": "Builds its manifest with typebox 1.x, which @absolutejs/manifest 0.10 requires; its @sinclair/typebox settings schemas were not recognised by the manifest validator",
 					"symbols": [
 						"manifest"
