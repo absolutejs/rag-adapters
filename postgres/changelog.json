@@ -5,6 +5,20 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "schemaName: null keeps the table in the connection's own schema, and a schema that exists is no longer created again",
+					"symbols": [
+						"PostgresRAGStoreOptions",
+						"createPostgresRAGStore"
+					]
+				}
+			],
+			"date": "2026-12-28",
+			"version": "0.2.1"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "A schema setup that failed once was kept, so every later call failed until the process restarted; it is tried again. Requires @absolutejs/rag 0.37, whose health checks read the store's SQLSTATEs",
 					"symbols": [

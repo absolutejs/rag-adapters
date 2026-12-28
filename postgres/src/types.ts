@@ -10,7 +10,9 @@ export type PostgresRAGStoreOptions = {
 	dimensions?: number;
 	mockEmbedding?: (text: string) => Promise<number[]>;
 	tableName?: string;
-	schemaName?: string;
+	/** The table's schema, `public` by default. `null` uses the connection's own
+	 *  schema, for a database user who may not create in `public`. */
+	schemaName?: string | null;
 	distanceMetric?: "cosine" | "l2" | "inner_product";
 	queryMultiplier?: number;
 	indexType?: "none" | "hnsw" | "ivfflat";

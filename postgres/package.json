@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/rag-postgres",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "PostgreSQL (pgvector) vector-store adapter for @absolutejs/rag",
   "repository": {
     "type": "git",
