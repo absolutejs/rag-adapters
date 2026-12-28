@@ -5,6 +5,19 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "The setup code keeps the table in the connection's own schema, so it works where the app may not write to public",
+					"symbols": [
+						"createPostgresRAGStore"
+					]
+				}
+			],
+			"date": "2026-12-28",
+			"version": "0.2.2"
+		},
+		{
+			"changes": [
+				{
 					"kind": "changed",
 					"summary": "schemaName: null keeps the table in the connection's own schema, and a schema that exists is no longer created again",
 					"symbols": [

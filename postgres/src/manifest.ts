@@ -84,7 +84,7 @@ export const manifest = defineManifest<Record<never, never>>()({
 				schemaName: Type.Optional(
 					Type.String({
 						description:
-							'Postgres schema the table lives in. Default is public.',
+							'Postgres schema the table lives in. Default is the connection’s own, usually public.',
 						title: 'Schema name'
 					})
 				),
@@ -98,7 +98,7 @@ export const manifest = defineManifest<Record<never, never>>()({
 			}),
 			title: 'Postgres (pgvector)',
 			wiring: {
-				code: 'createPostgresRAGStore({ connectionString: ${env.DATABASE_URL} ?? "", ...${settings} })',
+				code: 'createPostgresRAGStore({ connectionString: ${env.DATABASE_URL} ?? "", schemaName: null, ...${settings} })',
 				imports: [
 					{
 						from: '@absolutejs/rag-postgres',
