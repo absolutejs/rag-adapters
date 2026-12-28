@@ -76,6 +76,11 @@ call until the process restarts. `@absolutejs/rag/health` reads the store's
 SQLSTATEs: a missing table or pgvector extension is missing (fails at once),
 and read-only, out of space and out of connections each say so.
 
+## Apps that may not create schemas
+
+On a shared database an app usually owns one schema and may not make more. Pass
+`schemaName: null` to keep the table in the connection's own schema.
+
 ## License
 
 Apache-2.0.

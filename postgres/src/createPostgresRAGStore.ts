@@ -628,8 +628,8 @@ const resolveFillTarget = (input: {
   };
 };
 
-const toQualifiedTableName = (schemaName: string, tableName: string) =>
-  `${schemaName}.${tableName}`;
+const toQualifiedTableName = (schemaName: string | null, tableName: string) =>
+  schemaName === null ? tableName : `${schemaName}.${tableName}`;
 
 const toVectorLiteral = (vector: number[]) => `[${vector.join(",")}]`;
 
@@ -719,7 +719,7 @@ const refreshPostgresRuntimeDiagnostics = async (
   input: {
     indexName?: string;
     qualifiedTableName: string;
-    schemaName: string;
+    schemaName: string | null;
     tableName: string;
   },
 ) => {
@@ -733,13 +733,13 @@ const refreshPostgresRuntimeDiagnostics = async (
 				exists(
 					select 1
 					from pg_indexes
-					where schemaname = $2
+					where schemaname = coalesce($2::text, current_schema()::text)
 					  and tablename = $3
 					  and indexname = $4
 				) as index_present
 			from pg_class c
 			join pg_namespace n on n.oid = c.relnamespace
-			where n.nspname = $2
+			where n.nspname = coalesce($2::text, current_schema()::text)
 			  and c.relname = $3
 			limit 1`,
       [
@@ -775,7 +775,7 @@ const analyzePostgresTable = async (
   input: {
     indexName?: string;
     qualifiedTableName: string;
-    schemaName: string;
+    schemaName: string | null;
     tableName: string;
   },
 ) => {
@@ -803,7 +803,7 @@ const rebuildPostgresNativeIndex = async (
     indexName?: string;
     indexType: PostgresIndexType;
     qualifiedTableName: string;
-    schemaName: string;
+    schemaName: string | null;
     tableName: string;
   },
 ) => {
@@ -1064,13 +1064,18 @@ const ensurePostgresSchema = async (
     indexLists: number;
     indexType: PostgresIndexType;
     qualifiedTableName: string;
+    schemaName: string | null;
     lexicalMode: "native" | "portable";
   },
 ) => {
   await db.unsafe("create extension if not exists vector");
-  const [schemaName] = input.qualifiedTableName.split(".");
-  if (schemaName) {
-    await db.unsafe(`create schema if not exists ${schemaName}`);
+  // Asking for a schema that is there already still needs the right to create
+  // one, and a shared database's users don't have it.
+  const [made] = input.schemaName
+    ? await db`select 1 from pg_namespace where nspname = ${input.schemaName}`
+    : [true];
+  if (!made) {
+    await db.unsafe(`create schema if not exists ${input.schemaName}`);
   }
   await db.unsafe(`
 		create table if not exists ${input.qualifiedTableName} (
@@ -1114,9 +1119,10 @@ export const createPostgresRAGStore = (
     DEFAULT_POSTGRES_HNSW_EF_CONSTRUCTION,
   );
   const tableName = options.tableName ?? DEFAULT_TABLE_NAME;
-  const schemaName = options.schemaName ?? DEFAULT_SCHEMA_NAME;
+  const schemaName =
+    options.schemaName === undefined ? DEFAULT_SCHEMA_NAME : options.schemaName;
   assertSupportedIdentifier(tableName);
-  assertSupportedIdentifier(schemaName);
+  if (schemaName !== null) assertSupportedIdentifier(schemaName);
   const qualifiedTableName = toQualifiedTableName(schemaName, tableName);
   const indexName = getPostgresIndexName(qualifiedTableName, indexType);
   const db =
@@ -1137,7 +1143,7 @@ export const createPostgresRAGStore = (
     indexType,
     mode: "pgvector",
     requested: true,
-    schemaName,
+    schemaName: schemaName ?? undefined,
     tableName,
   };
   const capabilities = createPostgresCapabilities();
@@ -1154,6 +1160,7 @@ export const createPostgresRAGStore = (
       indexLists,
       indexType,
       qualifiedTableName,
+      schemaName,
     })
       .then(() =>
         refreshPostgresRuntimeDiagnostics(db, nativeDiagnostics, {
