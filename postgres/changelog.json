@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Ship offline rag-postgres diagnostics through the ./diagnostics export for Doctor 0.147.0 and later."
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.2.3"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "The setup code keeps the table in the connection's own schema, so it works where the app may not write to public",
 					"symbols": [

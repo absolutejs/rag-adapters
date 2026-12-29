@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/rag-postgres",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "PostgreSQL (pgvector) vector-store adapter for @absolutejs/rag",
   "repository": {
     "type": "git",
@@ -64,16 +64,20 @@
       "import": "./dist/manifest.js",
       "default": "./dist/manifest.js"
     },
-    "./manifest.json": "./dist/manifest.json"
+    "./manifest.json": "./dist/manifest.json",
+    "./diagnostics": "./diagnostics.mjs"
   },
   "files": [
     "CHANGELOG.md",
     "README.md",
     "benchmarks",
     "changelog.json",
-    "dist"
+    "dist",
+    "diagnostics.mjs"
   ],
   "absolutejs": {
-    "manifestContract": 1
+    "manifestContract": 1,
+    "doctorContract": 1,
+    "doctorHostChecks": true
   }
 }

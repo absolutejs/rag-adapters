@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "added",
+					"summary": "Ship offline rag-sqlite diagnostics through the ./diagnostics export for Doctor 0.147.0 and later."
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.1.1"
+		},
+		{
+			"changes": [
+				{
+					"kind": "added",
 					"summary": "busyTimeoutMs (default 5000) for databases the store opens, so a second writer waits instead of failing with SQLITE_BUSY; falling back from sqlite-vec to a full scan (load, query or upsert failure) is recorded in rag_store instead of silent. Requires @absolutejs/rag 0.37",
 					"symbols": [
 						"createSQLiteRAGStore",
