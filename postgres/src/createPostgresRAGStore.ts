@@ -1192,16 +1192,21 @@ export const createPostgresRAGStore = (
     signal?: AbortSignal;
   }) => {
     void input.model;
-    void input.signal;
+    input.signal?.throwIfAborted();
 
     if (options.mockEmbedding) {
-      return options.mockEmbedding(input.text);
+      const result = await options.mockEmbedding(input.text);
+      input.signal?.throwIfAborted();
+      return result;
     }
 
     return normalizeVector(createRAGVector(input.text, dimensions));
   };
 
   const query = async (input: RAGQueryInput) => {
+    if (!Number.isSafeInteger(input.topK) || input.topK < 0)
+      throw new Error("topK must be a nonnegative safe integer");
+    if (input.topK === 0) return [];
     await init();
     const queryVector = normalizeVector(input.queryVector);
     const queryMultiplier = normalizeQueryMultiplier(
@@ -1374,6 +1379,9 @@ export const createPostgresRAGStore = (
   };
 
   const queryLexicalPortable = async (input: RAGLexicalQueryInput) => {
+    if (!Number.isSafeInteger(input.topK) || input.topK < 0)
+      throw new Error("topK must be a nonnegative safe integer");
+    if (input.topK === 0) return [];
     await init();
     const pushdownFilter = buildPostgresPushdownFilter(input.filter);
     const lexicalFilterPlan = buildPostgresFilterPlan(pushdownFilter);
@@ -1425,7 +1433,9 @@ export const createPostgresRAGStore = (
   };
 
   const upsert = async (input: RAGUpsertInput) => {
+    input.signal?.throwIfAborted();
     await init();
+    input.signal?.throwIfAborted();
     const chunks =
       input.chunks.length > 0
         ? await Promise.all(
@@ -1437,12 +1447,13 @@ export const createPostgresRAGStore = (
               title: chunk.title,
               vector: chunk.embedding
                 ? normalizeVector(chunk.embedding)
-                : normalizeVector(await embed({ text: chunk.text })),
+                : normalizeVector(await embed({ text: chunk.text, signal: input.signal })),
             })),
           )
         : [];
 
     for (const chunk of chunks) {
+      input.signal?.throwIfAborted();
       await db.unsafe(
         `insert into ${qualifiedTableName} (chunk_id, text, title, source, metadata, embedding)
 				 values ($1, $2, $3, $4, $5::jsonb, $6::vector)
@@ -1461,6 +1472,7 @@ export const createPostgresRAGStore = (
           toVectorLiteral(chunk.vector),
         ],
       );
+      input.signal?.throwIfAborted();
     }
     await refreshPostgresRuntimeDiagnostics(db, nativeDiagnostics, {
       indexName,

@@ -5,6 +5,19 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "Honor embedding and upsert cancellation and validate vector and portable lexical result limits before issuing SQL.",
+					"symbols": [
+						"createPostgresRAGStore"
+					]
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.2.4"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Ship offline rag-postgres diagnostics through the ./diagnostics export for Doctor 0.147.0 and later."
 				}
