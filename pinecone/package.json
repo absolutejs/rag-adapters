@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/rag-pinecone",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Pinecone vector-store adapter for @absolutejs/rag",
   "repository": {
     "type": "git",
@@ -65,13 +65,15 @@
       "import": "./dist/manifest.js",
       "default": "./dist/manifest.js"
     },
-    "./manifest.json": "./dist/manifest.json"
+    "./manifest.json": "./dist/manifest.json",
+    "./diagnostics": "./diagnostics.mjs"
   },
   "files": [
     "CHANGELOG.md",
     "README.md",
     "changelog.json",
-    "dist"
+    "dist",
+    "diagnostics.mjs"
   ],
   "absolutejs": {
     "manifestContract": 1,
@@ -101,6 +103,8 @@
         "range": ">=7.0.0 <9.0.0",
         "tested": "8.1.0"
       }
-    }
+    },
+    "doctorContract": 1,
+    "doctorHostChecks": true
   }
 }

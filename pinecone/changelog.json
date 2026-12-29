@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Ship offline rag-pinecone diagnostics through the ./diagnostics export for Doctor 0.147.0 and later."
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.2.1"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "A missing index answered 404 and was taken for an empty namespace: deletes reported success with made-up counts. Only a missing namespace is empty now; a missing index fails as schema, and delete({ chunkIds }) returns how many existed",
 					"symbols": [
