@@ -5,6 +5,19 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Review SQLite vector stores, native vec0 setup, collection calls and result limits with Doctor.",
+					"symbols": [
+						"createSQLiteRAGStore"
+					]
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.1.3"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Roll back failed JSON batches, stop canceled embeddings and upserts, and reject invalid vector and lexical limits.",
 					"symbols": [
