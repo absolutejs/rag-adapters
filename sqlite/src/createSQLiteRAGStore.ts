@@ -1549,7 +1549,9 @@ export const createSQLiteRAGStore = (
     }
 
     if (options.mockEmbedding) {
-      return options.mockEmbedding(input.text).then(normalizeVector);
+      const vector = await options.mockEmbedding(input.text);
+      input.signal?.throwIfAborted();
+      return normalizeVector(vector);
     }
 
     return normalizeVector([...createRAGVector(input.text, dimensions)]);
@@ -1754,6 +1756,9 @@ export const createSQLiteRAGStore = (
   };
 
   const query = async (input: RAGQueryInput) => {
+    if (!Number.isSafeInteger(input.topK) || input.topK < 0)
+      throw new Error("topK must be a nonnegative safe integer");
+    if (input.topK === 0) return [];
     if (!useNative) {
       return queryFallback(input);
     }
@@ -1777,6 +1782,9 @@ export const createSQLiteRAGStore = (
   };
 
   const queryLexical = async (input: RAGLexicalQueryInput) => {
+    if (!Number.isSafeInteger(input.topK) || input.topK < 0)
+      throw new Error("topK must be a nonnegative safe integer");
+    if (input.topK === 0) return [];
     const pushdownFilter = buildSQLitePushdownFilter(input.filter);
     const filterPlan = buildSQLiteFilterPlan(pushdownFilter, {
       chunkId: "chunk_id",
@@ -1806,7 +1814,12 @@ export const createSQLiteRAGStore = (
     }));
   };
 
+  const writeJson = db.transaction((chunks: InternalChunk[]) =>
+    upsertJsonChunks(chunks, jsonStatements),
+  );
+
   const upsert = async (input: RAGUpsertInput) => {
+    input.signal?.throwIfAborted();
     const chunks =
       input.chunks.length > 0
         ? await Promise.all(
@@ -1818,13 +1831,14 @@ export const createSQLiteRAGStore = (
               title: chunk.title,
               vector: chunk.embedding
                 ? normalizeVector(chunk.embedding)
-                : normalizeVector(await embed({ text: chunk.text })),
+                : normalizeVector(await embed({ text: chunk.text, signal: input.signal })),
             })),
           )
         : [];
 
+    input.signal?.throwIfAborted();
     if (!useNative) {
-      upsertJsonChunks(chunks, jsonStatements);
+      writeJson(chunks);
       refreshSQLiteRuntimeDiagnostics(db, nativeDiagnostics, tableName);
 
       return;
@@ -1846,7 +1860,7 @@ export const createSQLiteRAGStore = (
       }
 
       useNative = false;
-      upsertJsonChunks(chunks, jsonStatements);
+      writeJson(chunks);
     }
     refreshSQLiteRuntimeDiagnostics(
       db,
