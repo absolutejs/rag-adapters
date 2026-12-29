@@ -64,3 +64,74 @@ describe("pinecone store health", () => {
     expect(ragFailureKind(failed)).toBe("credentials");
   });
 });
+
+test("cancellation stops embedding and future upsert batches", async () => {
+  const controller = new AbortController();
+  const { signal } = controller;
+  let calls = 0;
+  const store = storeWith({
+    upsert: async () => {
+      calls++;
+      controller.abort(new Error("stopped"));
+    },
+  });
+  const chunks = Array.from({ length: 101 }, (_, i) => ({
+    chunkId: String(i),
+    text: "item",
+    embedding: [1, 0, 0],
+  }));
+  await expect(store.upsert({ chunks, signal })).rejects.toThrow("stopped");
+  expect(calls).toBe(1);
+  await expect(store.upsert({ chunks, signal })).rejects.toThrow("stopped");
+  await expect(store.embed({ text: "test", signal })).rejects.toThrow(
+    "stopped",
+  );
+  expect(calls).toBe(1);
+});
+
+test("fallback embedding receives the signal and cancellation prevents writes", async () => {
+  const controller = new AbortController();
+  const { signal } = controller;
+  let forwarded = false;
+  let written = false;
+  const store = createPineconeStore({
+    client: {
+      upsert: async () => {
+        written = true;
+      },
+    } as unknown as NonNullable<
+      Parameters<typeof createPineconeStore>[0]["client"]
+    >,
+    vector: { dimensions: 3, provider: "pinecone" },
+    embedding: async (input) => {
+      forwarded = input.signal === signal;
+      controller.abort(new Error("stopped"));
+      return [1, 0, 0];
+    },
+  });
+  await expect(
+    store.upsert({ chunks: [{ chunkId: "1", text: "item" }], signal }),
+  ).rejects.toThrow("stopped");
+  expect(forwarded).toBe(true);
+  expect(written).toBe(false);
+});
+
+test("duplicate identifiers across fetch boundaries count and delete once", async () => {
+  const fetched: string[] = [];
+  const deleted: string[] = [];
+  const store = storeWith({
+    fetch: async (input) => {
+      const { ids } = input as { ids: string[] };
+      fetched.push(...ids);
+      return { records: Object.fromEntries(ids.map((id) => [id, {}])) };
+    },
+    deleteMany: async (input) => {
+      deleted.push(...(input as { ids: string[] }).ids);
+    },
+  });
+  const chunkIds = [...Array.from({ length: 1000 }, (_, i) => String(i)), "0"];
+  expect(await store.count!({ chunkIds })).toBe(1000);
+  expect(fetched).toHaveLength(1000);
+  expect(await store.delete!({ chunkIds })).toBe(1000);
+  expect(deleted).toHaveLength(1000);
+});

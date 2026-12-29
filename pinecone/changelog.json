@@ -5,6 +5,19 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "Honor cancellation during embedding and between Pinecone writes, and deduplicate chunk IDs before fetch and delete batches.",
+					"symbols": [
+						"createPineconeStore"
+					]
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.2.2"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Ship offline rag-pinecone diagnostics through the ./diagnostics export for Doctor 0.147.0 and later."
 				}
