@@ -5,6 +5,19 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Review PostgreSQL vector and lexical retrieval, schema and index options, selectors and maintenance with Doctor.",
+					"symbols": [
+						"createPostgresRAGStore"
+					]
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.2.5"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Honor embedding and upsert cancellation and validate vector and portable lexical result limits before issuing SQL.",
 					"symbols": [
