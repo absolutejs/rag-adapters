@@ -447,8 +447,10 @@ export const createPineconeStore = (
 	const getClient = resolveIndexClientFactory(options ?? {});
 
 	const embed: RAGVectorStore['embed'] = async (input) => {
+		input.signal?.throwIfAborted();
 		if (typeof options.embedding === 'function') {
 			const result = await options.embedding(input);
+			input.signal?.throwIfAborted();
 
 			return normalizeVector(result);
 		}
@@ -459,6 +461,7 @@ export const createPineconeStore = (
 	};
 
 	const upsert = async (input: RAGUpsertInput): Promise<void> => {
+		input?.signal?.throwIfAborted();
 		if (!input?.chunks || input.chunks.length === 0) return;
 		const client = await getClient();
 		const records = await Promise.all(
@@ -466,13 +469,15 @@ export const createPineconeStore = (
 				const values =
 					Array.isArray(chunk.embedding) && chunk.embedding.length > 0
 						? normalizeVector(chunk.embedding)
-						: await embed({ text: chunk.text });
+						: await embed({ text: chunk.text, signal: input.signal, kind: "passage" });
 
 				return buildPineconeRecord(chunk, values);
 			})
 		);
 		for (const batch of chunkArray(records, PINECONE_UPSERT_BATCH_SIZE)) {
+			input.signal?.throwIfAborted();
 			await client.upsert({ records: batch });
+			input.signal?.throwIfAborted();
 		}
 	};
 
@@ -500,7 +505,7 @@ export const createPineconeStore = (
 		if (Array.isArray(input.chunkIds) && input.chunkIds.length > 0) {
 			let total = 0;
 			for (const batch of chunkArray(
-				input.chunkIds,
+				[...new Set(input.chunkIds)],
 				PINECONE_FETCH_BATCH_SIZE
 			)) {
 				const response = await client.fetch({ ids: batch });
@@ -540,7 +545,7 @@ export const createPineconeStore = (
 		if (Array.isArray(input.chunkIds) && input.chunkIds.length > 0) {
 			const existing = await count({ chunkIds: input.chunkIds });
 			for (const batch of chunkArray(
-				input.chunkIds,
+				[...new Set(input.chunkIds)],
 				PINECONE_FETCH_BATCH_SIZE
 			)) {
 				try {
